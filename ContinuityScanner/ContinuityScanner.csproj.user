@@ -4,6 +4,9 @@
     <_LastSelectedProfileId>C:\Users\HP\source\repos\ContinuityScanner\ContinuityScanner\Properties\PublishProfiles\FolderProfile.pubxml</_LastSelectedProfileId>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Update="GraphWindow.xaml.cs">
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Update="IntelligenceReportWindow.xaml.cs">
       <SubType>Code</SubType>
     </Compile>

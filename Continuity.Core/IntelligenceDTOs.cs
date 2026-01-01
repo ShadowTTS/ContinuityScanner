@@ -58,4 +58,20 @@ namespace Continuity.Core.Intelligence
         [JsonPropertyName("done")]
         public bool Done { get; set; }
     }
+    // Request for the Embedding Endpoint
+    public class OllamaEmbeddingRequest
+    {
+        [JsonPropertyName("model")]
+        public string Model { get; set; }
+
+        [JsonPropertyName("prompt")]
+        public string Prompt { get; set; }
+    }
+
+    // Response from the Embedding Endpoint
+    public class OllamaEmbeddingResponse
+    {
+        [JsonPropertyName("embedding")]
+        public float[] Embedding { get; set; }
+    }
 }

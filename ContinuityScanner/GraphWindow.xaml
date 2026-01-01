@@ -1,0 +1,21 @@
+﻿<Window x:Class="ContinuityScanner.GraphWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Architectural Galaxy View" Height="800" Width="1200"
+        Background="#1E1E1E" WindowStartupLocation="CenterScreen">
+    <Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <Canvas x:Name="SpaceCanvas" Width="2000" Height="2000" Background="#111111">
+                <Canvas.RenderTransform>
+                    <ScaleTransform x:Name="CanvasScale" ScaleX="1.0" ScaleY="1.0"/>
+                </Canvas.RenderTransform>
+            </Canvas>
+        </ScrollViewer>
+
+        <StackPanel VerticalAlignment="Top" HorizontalAlignment="Left" Margin="20">
+            <TextBlock Text="Code Universe" Foreground="White" FontSize="24" FontWeight="Bold"/>
+            <TextBlock Text="Red = Critical Risk | Lines = Dependencies" Foreground="#888" FontSize="14"/>
+            <Button Content="Simulate Physics (Scatter)" Click="Button_Click" Margin="0,10,0,0" Padding="10,5"/>
+        </StackPanel>
+    </Grid>
+</Window>

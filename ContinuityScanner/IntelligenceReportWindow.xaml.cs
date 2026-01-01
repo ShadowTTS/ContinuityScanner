@@ -26,7 +26,34 @@ namespace ContinuityScanner
 
         private async Task RunAnalysisAsync()
         {
-            // 1. Build the Context Object (The Question)
+            // 1. Check if the Causal Engine already solved this (It should have!)
+            if (!string.IsNullOrEmpty(_targetFile.AiAnalysis))
+            {
+                // INSTANT LOAD - Use the deterministic logic we just generated
+                LoadingGrid.Visibility = Visibility.Collapsed;
+                ResultsGrid.Visibility = Visibility.Visible;
+
+                txtSummary.Text = _targetFile.AiAnalysis; // "Risk detected due to..."
+                txtFlaw.Text = string.Join(", ", _targetFile.ArchitecturalPatterns); // "God Object, Knowledge Silo"
+                txtRecommendation.Text = _targetFile.AiRemediation; // "Split file..."
+
+                // Set badges based on patterns
+                if (_targetFile.RiskLevel == "Critical")
+                    bdrRisk.Background = new SolidColorBrush(Color.FromRgb(255, 59, 48)); // Red
+                else if (_targetFile.RiskLevel == "High")
+                    bdrRisk.Background = new SolidColorBrush(Color.FromRgb(255, 149, 0)); // Orange
+                else
+                    bdrRisk.Background = new SolidColorBrush(Color.FromRgb(52, 199, 89)); // Green
+
+                if (_targetFile.ArchitecturalPatterns.Contains("👤 Knowledge Silo"))
+                    bdrBusFactor.Visibility = Visibility.Visible;
+
+                return;
+            }
+
+            // ... (Keep the old fallback logic below just in case) ...
+
+            // 2. Fallback: Call the Mock/Local Brain (Legacy path)
             var context = new FragilityContext
             {
                 ComponentName = _targetFile.FileName,
@@ -34,14 +61,10 @@ namespace ContinuityScanner
                 DependencyCount = _targetFile.DependencyCount,
                 PrimaryOwner = _targetFile.PrimaryOwner,
                 Dependencies = _targetFile.InboundDependencies ?? new System.Collections.Generic.List<string>(),
-                // If you had outbound deps in metrics, you'd add them here
             };
 
-            // 2. Call the Brain (The Answer)
-            // Note: This takes 5-10s on local hardware
             var result = await _intelligence.AnalyzeFragilityAsync(context);
 
-            // 3. Render Results
             LoadingGrid.Visibility = Visibility.Collapsed;
             ResultsGrid.Visibility = Visibility.Visible;
 
@@ -49,26 +72,7 @@ namespace ContinuityScanner
             txtFlaw.Text = string.IsNullOrEmpty(result.IdentifiedFlaw) ? "None Detected" : result.IdentifiedFlaw;
             txtRecommendation.Text = result.RefactoringStep;
 
-            // Handle Risk Badge
-            txtRiskLevel.Text = result.RiskFactor.ToUpper();
-            if (result.RiskFactor.Equals("Critical", System.StringComparison.OrdinalIgnoreCase))
-            {
-                bdrRisk.Background = new SolidColorBrush(Color.FromRgb(255, 59, 48)); // Red
-            }
-            else if (result.RiskFactor.Equals("High", System.StringComparison.OrdinalIgnoreCase))
-            {
-                bdrRisk.Background = new SolidColorBrush(Color.FromRgb(255, 149, 0)); // Orange
-            }
-            else
-            {
-                bdrRisk.Background = new SolidColorBrush(Color.FromRgb(52, 199, 89)); // Green
-            }
-
-            // Handle Bus Factor Alert
-            if (result.IsBusFactorRisk)
-            {
-                bdrBusFactor.Visibility = Visibility.Visible;
-            }
+            // ... (Rest of styling logic) ...
         }
 
         private void Button_Click(object sender, RoutedEventArgs e)

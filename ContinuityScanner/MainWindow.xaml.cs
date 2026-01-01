@@ -114,7 +114,7 @@ namespace ContinuityScanner
         {
             var openFileDialog = new OpenFileDialog
             {
-                Filter = "C# Solutions (*.sln;*.slnx)|*.sln;*.slnx|All files (*.*)|*.*",
+                Filter = "C# Solutions (*.sln;*.slnx)|*.sln;*.slnx;*.csproj|All files (*.*)|*.*",
                 Title = "Select a C# Solution to Analyze"
             };
 
@@ -131,14 +131,21 @@ namespace ContinuityScanner
                     // START TIMER
                     var stopwatch = Stopwatch.StartNew();
 
+                    // --- 1. THE BRAIN (Background Thread) ---
                     var results = await Task.Run(async () => {
-                        // 1. Run the new Deep Scan
+                        // A. Deep Scan (Perception)
                         var analyzer = new RoslynAnalyzer();
-                        ScanResultData scanData = await analyzer.AnalyzeSolutionAsync(solutionPath); // Now returns Tuple
+                        ScanResultData scanData = await analyzer.AnalyzeSolutionAsync(solutionPath);
 
-                        // 2. Enrich the METRICS part with Git (Git only cares about files for now)
+                        // B. Git Mining (Context)
                         var gitService = new GitService();
                         gitService.EnrichWithGit(scanData.Metrics, solutionDirectory);
+
+                        // C. Pattern Recognition (Abstraction - Level 2)
+                        PatternEngine.AnalyzePatterns(scanData.Metrics);
+
+                        // D. Causal Reasoning (Logic - Level 3)
+                        CausalEngine.GenerateCausalInsights(scanData.Metrics);
 
                         return scanData;
                     });
@@ -146,45 +153,46 @@ namespace ContinuityScanner
                     // STOP TIMER
                     stopwatch.Stop();
 
+                    // --- 2. THE MEMORY (Main Thread) ---
+                    // Initialize History Service
+                    var historyService = new HistoryService(solutionDirectory);
+                    var previousScan = await historyService.GetLastSnapshotAsync();
+
+                    // Calculate Drift
+                    string driftReport = "First scan detected. Baseline established.";
+                    if (previousScan != null)
+                    {
+                        var currentDebt = results.Metrics.Sum(m => m.EstimatedDebtCost);
+                        var prevDebt = previousScan.Metrics.Sum(m => m.EstimatedDebtCost);
+                        var debtDelta = currentDebt - prevDebt;
+
+                        var currentComp = results.Metrics.Sum(m => m.Complexity);
+                        var prevComp = previousScan.Metrics.Sum(m => m.Complexity);
+                        var compDelta = currentComp - prevComp;
+
+                        driftReport = $"Temporal Drift Report:\n" +
+                                      $"Financial: {(debtDelta >= 0 ? "+" : "")}{debtDelta:C}\n" +
+                                      $"Complexity: {(compDelta >= 0 ? "+" : "")}{compDelta} points";
+                    }
+
+                    // Save New Memory
+                    await historyService.SaveSnapshotAsync(results);
+
+                    // --- 3. UI UPDATE ---
                     Metrics.Clear();
                     foreach (var item in results.Metrics)
                     {
-                        item.CalculateDebtCost(50m);
+                        item.   CalculateDebtCost(50m);
                         Metrics.Add(item);
                     }
 
-                    // ============================================================
-                    // NEW: GENERATE THE TRUTH CONTRACT (CSIF)
-                    // ============================================================
+                    // Update Schema (Truth Contract)
                     try
                     {
-                        // 1. Ensure we have a valid directory to write to
-                        if (!string.IsNullOrEmpty(solutionDirectory) && System.IO.Directory.Exists(solutionDirectory))
-                        {
-                            // 2. Generate the Schema
-                            var schema = Continuity.Schema.SchemaAdapter.Convert(results, solutionDirectory);
-                            string jsonOutput = schema.ToJson();
-
-                            // 3. Define the path clearly
-                            string dumpPath = System.IO.Path.Combine(solutionDirectory, "continuity_scan.json");
-
-                            // 4. Force write to disk
-                            System.IO.File.WriteAllText(dumpPath, jsonOutput);
-
-                            // Debug confirmation (Temporary)
-                            Debug.WriteLine($"SUCCESS: Truth Contract written to {dumpPath}");
-                        }
-                        else
-                        {
-                            MessageBox.Show("Could not determine solution directory. Check folder permissions.", "Path Error");
-                        }
+                        var schema = Continuity.Schema.SchemaAdapter.Convert(results, solutionDirectory);
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(solutionDirectory, "continuity_scan.json"), schema.ToJson());
                     }
-                    catch (Exception jsonEx)
-                    {
-                        // Catch JSON-specific errors so they don't crash the whole UI
-                        MessageBox.Show($"Failed to generate Truth Contract: {jsonEx.Message}", "CSIF Error");
-                    }
-                    // ============================================================
+                    catch { /* Ignore JSON errors */ }
 
                     UpdateDashboardMetrics();
 
@@ -192,7 +200,7 @@ namespace ContinuityScanner
                         ? $"{stopwatch.Elapsed.TotalMilliseconds:F0} ms"
                         : $"{stopwatch.Elapsed.TotalSeconds:F2} seconds";
 
-                    MessageBox.Show($"Analysis Complete!\n\nProcessed {results.Metrics.Count} files in {timeText}.",
+                    MessageBox.Show($"Analysis Complete!\n\nProcessed {results.Metrics.Count} files in {timeText}.\n\n{driftReport}",
                                     "Audit Success", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
@@ -306,44 +314,15 @@ namespace ContinuityScanner
 
         private void btnGraphExport_Click(object sender, RoutedEventArgs e)
         {
-            // We need the data. If you haven't scanned yet, we can't export.
-            // Ideally, store the 'ScanResultData' or 'ScanResult' in a class-level variable.
-            // For now, we'll assume the JSON exists and read it back, OR you can promote 'results' to a class field.
-
-            // QUICK FIX: Read from the dump file we created in Phase 2
-            var openFileDialog = new OpenFileDialog
+            if (Metrics.Count == 0)
             {
-                Filter = "Continuity Scan JSON (*.json)|*.json",
-                Title = "Select Scan Data for Graph Conversion"
-            };
-
-            if (openFileDialog.ShowDialog() == true)
-            {
-                try
-                {
-                    string json = System.IO.File.ReadAllText(openFileDialog.FileName);
-                    var scanData = System.Text.Json.JsonSerializer.Deserialize<Continuity.Schema.ScanResult>(json, new System.Text.Json.JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    });
-
-                    var saveFileDialog = new SaveFileDialog
-                    {
-                        Filter = "Cypher Query (*.cypher)|*.cypher",
-                        FileName = "continuity_graph.cypher"
-                    };
-
-                    if (saveFileDialog.ShowDialog() == true)
-                    {
-                        GraphExporter.ExportToCypher(scanData, saveFileDialog.FileName);
-                        MessageBox.Show("Graph script generated!\n\nDrag and drop this file into Neo4j Browser to visualize.", "Export Success");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"Graph generation failed: {ex.Message}");
-                }
+                MessageBox.Show("Please scan a solution first.", "Empty Universe");
+                return;
             }
+
+            // Launch the God Mode Window
+            var graphWindow = new GraphWindow(Metrics);
+            graphWindow.Show();
         }
 
         private void btnExplain_Click(object sender, RoutedEventArgs e)

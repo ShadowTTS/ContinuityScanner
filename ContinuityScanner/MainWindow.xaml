@@ -5,13 +5,12 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:ContinuityScanner"
         mc:Ignorable="d"
-        Title="Continuity Scanner - Forensic Audit Tool" Height="650" Width="1000" 
+        Title="Continuity Scanner - Forensic Audit Tool" Height="700" Width="1200" 
         Background="#121212" WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded"
         MouseDown="Window_MouseDown">
 
     <Window.Resources>
-
         <local:CurrencyConverter x:Key="CurrencyConverter"/>
         <local:DependencyToolTipConverter x:Key="DependencyToolTipConverter"/>
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
@@ -20,7 +19,6 @@
         <SolidColorBrush x:Key="DataGridBackgroundBrush" Color="#1E1E1E"/>
         <SolidColorBrush x:Key="ForegroundBrush" Color="#E0E0E0"/>
         <SolidColorBrush x:Key="AccentBrush" Color="#007ACC"/>
-
         <SolidColorBrush x:Key="CriticalRedBrush" Color="#FF3B30"/>
         <SolidColorBrush x:Key="StableEmeraldBrush" Color="#34C759"/>
         <SolidColorBrush x:Key="HighOrangeBrush" Color="#FF9500"/>
@@ -143,74 +141,46 @@
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="15"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="15"/>
-                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                 <Image Source="Assets/Logo_Full_300.png" 
-                    Height="80" 
-                    HorizontalAlignment="Left"
-                    Margin="-5,0,0,0"
-                    RenderOptions.BitmapScalingMode="HighQuality"/>
+                       Height="60" 
+                       HorizontalAlignment="Left"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
             </StackPanel>
 
-            <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Vertical">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
 
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="CURRENCY:" 
-                   FontSize="11" 
-                   FontWeight="Bold" 
-                   Foreground="#666666" 
-                   VerticalAlignment="Center" 
-                   Margin="0,0,10,0"/>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <TextBlock Text="CURRENCY:" FontSize="11" FontWeight="Bold" Foreground="#666666" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <ComboBox x:Name="cmbCurrency" Width="70" Height="28" SelectionChanged="cmbCurrency_SelectionChanged">
+                            <ComboBoxItem Content="USD" Tag="USD" IsSelected="True"/>
+                            <ComboBoxItem Content="EGP" Tag="EGP"/>
+                            <ComboBoxItem Content="EUR" Tag="EUR"/>
+                            <ComboBoxItem Content="JPY" Tag="JPY"/>
+                            <ComboBoxItem Content="GBP" Tag="GBP"/>
+                        </ComboBox>
+                        <Button x:Name="btnRefreshRates" Content="&#xE72C;" FontFamily="Segoe MDL2 Assets"
+                                Click="btnRefreshRates_Click" Style="{StaticResource SecondaryButtonStyle}"
+                                Width="30" Height="28" Margin="5,0,0,0" Padding="0" FontSize="12"
+                                ToolTip="Force Refresh Exchange Rates"/>
+                    </StackPanel>
 
-                    <ComboBox x:Name="cmbCurrency" 
-                  Width="70" Height="28" 
-                  SelectionChanged="cmbCurrency_SelectionChanged">
-                        <ComboBoxItem Content="USD" Tag="USD" IsSelected="True"/>
-                        <ComboBoxItem Content="EGP" Tag="EGP"/>
-                        <ComboBoxItem Content="EUR" Tag="EUR"/>
-                        <ComboBoxItem Content="JPY" Tag="JPY"/>
-                        <ComboBoxItem Content="GBP" Tag="GBP"/>
-                    </ComboBox>
+                    <TextBlock x:Name="lblLastUpdated" Text="Ready" FontSize="10" Foreground="#666666" HorizontalAlignment="Right" Margin="0,2,0,0"/>
 
-                    <Button x:Name="btnRefreshRates" 
-                Content="&#xE72C;"
-                FontFamily="Segoe MDL2 Assets"
-                Click="btnRefreshRates_Click"
-                Style="{StaticResource SecondaryButtonStyle}"
-                Width="30" Height="28" Margin="5,0,0,0"
-                Padding="0" FontSize="12"
-                ToolTip="Force Refresh Exchange Rates"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,2,0,0">
+                        <TextBlock x:Name="iconAiStatus" Text="●" FontSize="10" Foreground="#444444" Margin="0,0,4,0"/>
+                        <TextBlock x:Name="lblAiStatus" Text="Neural Engine Offline" FontSize="10" Foreground="#444444" FontWeight="SemiBold"/>
+                    </StackPanel>
                 </StackPanel>
 
-                <TextBlock x:Name="lblLastUpdated" 
-               Text="Ready to Scan" 
-               FontSize="10" 
-               Foreground="#666666" 
-               HorizontalAlignment="Left" 
-               Margin="0,2,0,0"/>
+                <Button x:Name="btnVisualize" Content="GALAXY VIEW" Style="{StaticResource SecondaryButtonStyle}" Width="120" Margin="0,0,10,0" Click="btnGraphExport_Click"/>
+                <Button x:Name="btnExport" Content="EXPORT PDF" Style="{StaticResource SecondaryButtonStyle}" Width="120" Margin="0,0,10,0" Click="btnExport_Click"/>
+                <Button x:Name="btnScan" Content="SCAN SOLUTION" Style="{StaticResource ScanButtonStyle}" Width="150" Click="btnScan_Click"/>
 
-                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                    <TextBlock x:Name="iconAiStatus" 
-                   Text="●" 
-                   FontSize="10" 
-                   Foreground="#444444" 
-                   Margin="0,0,4,0"/>
-                    <TextBlock x:Name="lblAiStatus" 
-                   Text="Neural Engine Offline" 
-                   FontSize="10" 
-                   Foreground="#444444" 
-                   FontWeight="SemiBold"/>
-                </StackPanel>
-                
             </StackPanel>
-
-            <Button x:Name="btnExport" Content="EXPORT PDF" Grid.Column="4" Style="{StaticResource SecondaryButtonStyle}" Width="120" Click="btnExport_Click"/>
-            <Button x:Name="btnScan" Content="SCAN SOLUTION" Grid.Column="6" Style="{StaticResource ScanButtonStyle}" Width="150" Click="btnScan_Click"/>
         </Grid>
 
         <TabControl Grid.Row="1">
@@ -263,16 +233,18 @@
                                 <ColumnDefinition Width="1*"/>
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Background="#1E1E1E" CornerRadius="6" Padding="20">
+                            <Border Grid.Column="0" Background="#1E1E1E" CornerRadius="6" Padding="20" MinHeight="300">
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Top" 
-                                        Text="TOP 10 MAINTENANCE HOTSPOTS" 
-                                        FontSize="14" FontWeight="Bold" Foreground="#888888" Margin="0,0,0,15"/>
+                   Text="TOP 10 MAINTENANCE HOTSPOTS" 
+                   FontSize="14" FontWeight="Bold" Foreground="#888888" Margin="0,0,0,15"/>
 
-                                    <TextBlock Text="⚠️" FontSize="14" Margin="0,0,8,0" 
-                                        Visibility="{Binding IsBusFactorCrisis, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                        ToolTip="KNOWLEDGE CONCENTRATION: Primary stewardship is limited to 1 author."/>
-                                    <ListBox x:Name="lstCriticalDebt" Style="{StaticResource SpotlightListBoxStyle}" SelectionChanged="lstCriticalDebt_SelectionChanged">
+                                    <ListBox x:Name="lstCriticalDebt" 
+                                            ItemsSource="{Binding TopCriticalFiles}"
+                                            Style="{StaticResource SpotlightListBoxStyle}" 
+                                            SelectionChanged="lstCriticalDebt_SelectionChanged"
+                                            BorderThickness="0" Background="Transparent">
+
                                         <ListBox.ItemTemplate>
                                             <DataTemplate>
                                                 <Grid Margin="0,5">
@@ -280,9 +252,17 @@
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="{Binding FileName}" FontSize="13" Foreground="#E0E0E0"/>
+
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="⚠️" FontSize="14" Margin="0,0,8,0" 
+                                                                Visibility="{Binding IsBusFactorCrisis, Converter={StaticResource BooleanToVisibilityConverter}}" 
+                                                                ToolTip="Knowledge Silo"/>
+                                                        <TextBlock Text="{Binding FileName}" FontSize="13" Foreground="#E0E0E0"/>
+                                                    </StackPanel>
+
                                                     <Border Grid.Column="1" Background="{StaticResource CriticalRedBrush}" CornerRadius="10" Padding="8,2" Margin="10,0,0,0">
-                                                        <TextBlock Text="{Binding EstimatedDebtCost, Converter={StaticResource CurrencyConverter}}" FontSize="11" FontWeight="Bold" Foreground="White"/>
+                                                        <TextBlock Text="{Binding EstimatedDebtCost, Converter={StaticResource CurrencyConverter}}" 
+                                                                    FontSize="11" FontWeight="Bold" Foreground="White"/>
                                                     </Border>
                                                 </Grid>
                                             </DataTemplate>
@@ -327,13 +307,9 @@
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <TextBox x:Name="txtSearch" 
-                                 Background="#252525" Foreground="White" BorderThickness="0" 
-                                 Padding="10" FontSize="14" 
-                                 TextChanged="txtSearch_TextChanged"/>
+                        <TextBox x:Name="txtSearch" Background="#252525" Foreground="White" BorderThickness="0" Padding="10" FontSize="14" TextChanged="txtSearch_TextChanged"/>
 
-                        <TextBlock IsHitTestVisible="False" Text="Search by Filename or Owner..." 
-                                   VerticalAlignment="Center" Margin="12,0,0,0" Foreground="#666666">
+                        <TextBlock IsHitTestVisible="False" Text="Search by Filename or Owner..." VerticalAlignment="Center" Margin="12,0,0,0" Foreground="#666666">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -346,22 +322,10 @@
                             </TextBlock.Style>
                         </TextBlock>
 
-                        <Button x:Name="btnExplain" Content="EXPLAIN SELECTED" Grid.Column="2" 
-                                Style="{StaticResource SecondaryButtonStyle}" Background="#007ACC" Width="160"
-                                Click="btnExplain_Click"/>
+                        <Button x:Name="btnExplain" Content="EXPLAIN SELECTED" Grid.Column="2" Style="{StaticResource SecondaryButtonStyle}" Background="#007ACC" Width="160" Click="btnExplain_Click"/>
                     </Grid>
 
-                    <DataGrid x:Name="dataGrid" Grid.Row="1"
-                              Background="{StaticResource DataGridBackgroundBrush}"
-                              Foreground="{StaticResource ForegroundBrush}"
-                              RowBackground="{StaticResource DataGridBackgroundBrush}"
-                              AlternatingRowBackground="#252525"
-                              BorderThickness="0"
-                              GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#333333"
-                              AutoGenerateColumns="False" CanUserAddRows="False"
-                              SelectionMode="Single" SelectionUnit="FullRow"
-                              FontSize="12" FontFamily="Consolas">
-
+                    <DataGrid x:Name="dataGrid" Grid.Row="1" Background="{StaticResource DataGridBackgroundBrush}" Foreground="{StaticResource ForegroundBrush}" RowBackground="{StaticResource DataGridBackgroundBrush}" AlternatingRowBackground="#252525" BorderThickness="0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#333333" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" SelectionUnit="FullRow" FontSize="12" FontFamily="Consolas">
                         <DataGrid.Resources>
                             <Style TargetType="DataGridCell">
                                 <Setter Property="BorderThickness" Value="0"/>
@@ -383,28 +347,21 @@
                                 </Style.Triggers>
                             </Style>
                         </DataGrid.Resources>
-
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="File Name" Width="*">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#x1F47B;" 
-                                                FontSize="16" 
-                                                Margin="0,0,8,0" 
-                                                Visibility="{Binding IsBusFactorCrisis, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                                ToolTip="KNOWLEDGE CONCENTRATION: Primary stewardship is limited to 1 author."/>
+                                            <TextBlock Text="&#x1F47B;" FontSize="16" Margin="0,0,8,0" Visibility="{Binding IsBusFactorCrisis, Converter={StaticResource BooleanToVisibilityConverter}}" ToolTip="Knowledge Silo"/>
                                             <TextBlock Text="{Binding FileName}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-
                             <DataGridTextColumn Header="Owner" Binding="{Binding PrimaryOwner}" Width="140"/>
                             <DataGridTextColumn Header="Complexity" Binding="{Binding Complexity}" Width="90"/>
                             <DataGridTextColumn Header="Lines" Binding="{Binding LinesOfCode}" Width="90"/>
                             <DataGridTextColumn Header="Authors" Binding="{Binding AuthorCount}" Width="80"/>
-
                             <DataGridTemplateColumn Header="Risk Level" Width="100">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
