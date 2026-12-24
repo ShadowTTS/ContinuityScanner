@@ -16,11 +16,29 @@ namespace Continuity.CLI
         {
             Console.ForegroundColor = ConsoleColor.Cyan;
             Console.WriteLine("=================================================");
-            Console.WriteLine("   CONTINUITY SCANNER - KNOWLEDGE GRAPH ENGINE   ");
+            Console.WriteLine("   CONTINUITY SCANNER - POLYGLOT ENGINE [v2.0]   ");
             Console.WriteLine("=================================================");
             Console.ResetColor();
 
+            // --- 1. SMART PATH DETECTION (The Fix) ---
             string targetPath = args.Length > 0 ? args[0] : Directory.GetCurrentDirectory();
+
+            // If we are running inside the bin folder (Debug mode), walk up to the source!
+            if (targetPath.Contains(Path.Combine("bin", "Debug")) || targetPath.Contains(Path.Combine("bin", "Release")))
+            {
+                Console.WriteLine($"[Info] Detected binary folder execution. Searching for project root...");
+                var dir = new DirectoryInfo(targetPath);
+                // Walk up until we find a .sln, .git, or hit the drive root
+                while (dir != null && !dir.GetFiles("*.sln").Any() && !dir.GetDirectories(".git").Any())
+                {
+                    dir = dir.Parent;
+                }
+                if (dir != null)
+                {
+                    targetPath = dir.FullName;
+                    Console.WriteLine($"[Info] Auto-detected Source Root: {targetPath}");
+                }
+            }
 
             if (!File.Exists(targetPath) && !Directory.Exists(targetPath))
             {
@@ -28,89 +46,74 @@ namespace Continuity.CLI
                 return;
             }
 
-            // 1. Setup Intelligence
+            // 2. Setup Intelligence
             Console.Write("Initializing Neural Engine... ");
             ILocalIntelligence ai = new OllamaService();
             if (!await ai.IsAvailableAsync())
             {
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                Console.WriteLine("[OFFLINE] Using Mock Service (No Embeddings).");
-                Console.ResetColor();
+                Console.WriteLine("[OFFLINE] Using Mock Service.");
                 ai = new MockIntelligenceService();
             }
             else
             {
-                Console.ForegroundColor = ConsoleColor.Green;
                 Console.WriteLine("[ONLINE]");
-                Console.ResetColor();
             }
 
-            // 2. Core Scans
-            var analyzer = new RoslynAnalyzer();
+            // 3. Universal Scans
+            // SWAPPED: RoslynAnalyzer (C# Only) -> PolyglotAnalyzer (Any Language)
+            var analyzer = new PolyglotAnalyzer();
             var git = new GitService();
             var ingestor = new KnowledgeIngestor(ai);
-            var docScanner = new DocumentScanner(); // The "Universal Eye"
+            var docScanner = new DocumentScanner();
 
-            Console.Write("Scanning Code Structure... ");
-            var results = await analyzer.AnalyzeSolutionAsync(targetPath);
-            Console.WriteLine($"[Done] Found {results.Metrics.Count} code files.");
+            Console.Write("Scanning Project Structure (Polyglot Mode)... ");
+            var results = await analyzer.AnalyzeDirectoryAsync(targetPath);
+            Console.WriteLine($"[Done] Found {results.Metrics.Count} source files.");
 
             Console.Write("Scanning Documentation... ");
             var docEntities = docScanner.ScanForDocuments(targetPath);
             Console.WriteLine($"[Done] Found {docEntities.Count} documents.");
 
             Console.Write("Mining Git History... ");
-            string repoRoot = Path.GetDirectoryName(targetPath);
+            string repoRoot = Path.GetDirectoryName(targetPath) ?? targetPath;
+            // If scanning a folder, the folder itself is the root
+            if (Directory.Exists(targetPath)) repoRoot = targetPath;
+
             git.EnrichWithGit(results.Metrics, repoRoot);
             Console.WriteLine("[Done]");
 
-            // 3. Logic & Patterns
+            // 4. Logic & Patterns
             Console.Write("Running Pattern Recognition... ");
             Continuity.Core.Intelligence.PatternEngine.AnalyzePatterns(results.Metrics);
             Continuity.Core.Intelligence.CausalEngine.GenerateCausalInsights(results.Metrics);
             Console.WriteLine("[Done]");
 
-            // --- LEVEL 1: MEMORY ACTIVATION (ROBUST) ---
+            // --- LEVEL 1: MEMORY ACTIVATION ---
             Console.WriteLine("Consulting Long-Term Memory...");
             var historyService = new HistoryService(repoRoot);
             var previousScan = await historyService.GetLastSnapshotAsync();
-
-            // Key = Normalized Path (lowercase, forward slashes)
             var historyLookup = new Dictionary<string, (string Sha, Entity Entity)>();
 
             if (previousScan != null)
             {
                 var entityMap = previousScan.Entities.ToDictionary(e => e.Id);
-                int loaded = 0;
-
                 foreach (var m in previousScan.Metrics)
                 {
-                    // RECONSTRUCT ID: FileMetric lacks SubjectId, so we recreate it
                     var generatedId = SchemaAdapter.GenerateId("file", m.Path);
-
                     if (entityMap.TryGetValue(generatedId, out var entity))
                     {
-                        // NORMALIZE PATH: The Critical Fix
                         string normPath = m.Path.Replace("\\", "/").ToLowerInvariant();
-
                         if (!string.IsNullOrEmpty(m.LatestCommitSha) && !historyLookup.ContainsKey(normPath))
                         {
                             historyLookup[normPath] = (m.LatestCommitSha, entity);
-                            loaded++;
                         }
                     }
                 }
-                Console.WriteLine($"   [Memory] Indexed {loaded} valid cache entries.");
-            }
-            else
-            {
-                Console.WriteLine("   [Memory] No previous scan found.");
+                Console.WriteLine($"   [Memory] Indexed {historyLookup.Count} cached entries.");
             }
 
-            // 4. KNOWLEDGE INGESTION
+            // 5. KNOWLEDGE INGESTION
             var schemaData = SchemaAdapter.Convert(results, repoRoot);
-
-            // Merge Docs + Code
             var allEntities = schemaData.Entities.Concat(docEntities).ToList();
             schemaData = schemaData with { Entities = allEntities };
 
@@ -118,52 +121,34 @@ namespace Continuity.CLI
             var enrichedEntities = new ConcurrentBag<Entity>();
             int processed = 0;
             int cached = 0;
-            int failed = 0;
 
-            // Use 1 thread to prevent CPU choking during heavy AI work
             var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = 1 };
 
             await Parallel.ForEachAsync(schemaData.Entities, parallelOptions, async (entity, token) =>
             {
-                // Only process items that need reading (Files & Docs)
                 if (entity.Type == EntityType.File || entity.Type == EntityType.Document)
                 {
                     if (entity.Location.TryGetValue("path", out string filePath) && File.Exists(filePath))
                     {
-                        // NORMALIZE KEY for Lookup
                         string normKey = filePath.Replace("\\", "/").ToLowerInvariant();
-
-                        // 1. CHECK CACHE
                         bool isCached = false;
+                        var currentMetric = results.Metrics.FirstOrDefault(m => m.Path == filePath);
+                        string currentSha = currentMetric?.LatestCommitSha ?? "";
 
-                        // Try to find the file in our memory
                         if (historyLookup.TryGetValue(normKey, out var history))
                         {
-                            // We found the file! Now check if it changed.
-                            // Get current SHA (only available for Code Files currently)
-                            var currentMetric = results.Metrics.FirstOrDefault(m => m.Path == filePath);
-                            string currentSha = currentMetric?.LatestCommitSha ?? "";
-
-                            // If it's a Document, we don't have SHA yet, so we re-scan (safe fallback)
-                            // If it's Code, we strictly check SHA.
-                            if (entity.Type == EntityType.File && history.Sha == currentSha && history.Entity.Embedding != null)
+                            // If code: match SHA. If doc: assume match (or implement doc hash later)
+                            if ((entity.Type == EntityType.File && history.Sha == currentSha) || entity.Type == EntityType.Document)
                             {
-                                enrichedEntities.Add(entity with
+                                if (history.Entity.Embedding != null)
                                 {
-                                    Summary = history.Entity.Summary,
-                                    Embedding = history.Entity.Embedding
-                                });
-                                System.Threading.Interlocked.Increment(ref cached);
-                                isCached = true;
-                            }
-                            else if (entity.Type == EntityType.File)
-                            {
-                                // Debug: Why did it miss?
-                                // Console.Write($"[SHA Mismatch: {Path.GetFileName(filePath)}] "); 
+                                    enrichedEntities.Add(entity with { Summary = history.Entity.Summary, Embedding = history.Entity.Embedding });
+                                    System.Threading.Interlocked.Increment(ref cached);
+                                    isCached = true;
+                                }
                             }
                         }
 
-                        // 2. CACHE MISS -> RUN AI
                         if (!isCached)
                         {
                             System.Threading.Interlocked.Increment(ref processed);
@@ -180,32 +165,39 @@ namespace Continuity.CLI
                                 }
                                 else enrichedEntities.Add(entity);
                             }
-                            catch { enrichedEntities.Add(entity); failed++; }
+                            catch { enrichedEntities.Add(entity); }
                         }
                         return;
                     }
                 }
-
-                // Pass through non-file entities (People, Classes, etc.)
                 enrichedEntities.Add(entity);
             });
 
-            Console.WriteLine($"\n[Done] New: {processed} | Cached: {cached} | Failed: {failed}");
+            Console.WriteLine($"\n[Done] New: {processed} | Cached: {cached}");
 
-            // SYNC RESULTS: Ensure 'results.Entities' has the embeddings so HistoryService saves them!
+            // SYNC RESULTS & PDF BRIDGE
             var finalEntities = enrichedEntities.ToList();
             schemaData = schemaData with { Entities = finalEntities };
             results.Entities = finalEntities;
 
-            // SAVE MEMORY
-            await historyService.SaveSnapshotAsync(results);
-            Console.WriteLine("   [+] Memory Updated.");
+            // [BRIDGE] Inject AI Summaries into Metrics for the PDF
+            foreach (var metric in results.Metrics)
+            {
+                var entity = finalEntities.FirstOrDefault(e => e.Location.ContainsKey("path") && e.Location["path"] == metric.Path);
+                if (entity != null && !string.IsNullOrEmpty(entity.Summary))
+                {
+                    metric.AiAnalysis = entity.Summary;
+                    metric.AiRemediation = "See Knowledge Graph for details.";
+                }
+            }
 
-            // ARTIFACTS
+            await historyService.SaveSnapshotAsync(results);
+
+            // Artifacts
             File.WriteAllText(Path.Combine(Directory.GetCurrentDirectory(), "continuity.json"), schemaData.ToJson());
             new ReportGenerator(results.Metrics, "USD").GenerateReport(Path.Combine(Directory.GetCurrentDirectory(), "audit_report.pdf"));
 
-            // ORACLE
+            // Oracle
             Console.WriteLine("\n=== ORACLE ONLINE ===");
             var oracle = new Oracle(ai, schemaData);
             while (true)

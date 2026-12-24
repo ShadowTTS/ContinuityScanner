@@ -1,6 +1,8 @@
 ﻿using System.Windows;
 using System.Windows.Media;
 using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.IO;
 using ContinuityScanner;
 using Continuity.Core;
 using Continuity.Core.Intelligence;
@@ -26,53 +28,67 @@ namespace ContinuityScanner
 
         private async Task RunAnalysisAsync()
         {
-            // 1. Check if the Causal Engine already solved this (It should have!)
-            if (!string.IsNullOrEmpty(_targetFile.AiAnalysis))
+            // [FIX] REMOVE CACHE CHECK -> ALWAYS RUN LIVE
+
+            // 1. READ THE CODE FROM DISK
+            string sourceCode = "";
+            try
             {
-                // INSTANT LOAD - Use the deterministic logic we just generated
-                LoadingGrid.Visibility = Visibility.Collapsed;
-                ResultsGrid.Visibility = Visibility.Visible;
-
-                txtSummary.Text = _targetFile.AiAnalysis; // "Risk detected due to..."
-                txtFlaw.Text = string.Join(", ", _targetFile.ArchitecturalPatterns); // "God Object, Knowledge Silo"
-                txtRecommendation.Text = _targetFile.AiRemediation; // "Split file..."
-
-                // Set badges based on patterns
-                if (_targetFile.RiskLevel == "Critical")
-                    bdrRisk.Background = new SolidColorBrush(Color.FromRgb(255, 59, 48)); // Red
-                else if (_targetFile.RiskLevel == "High")
-                    bdrRisk.Background = new SolidColorBrush(Color.FromRgb(255, 149, 0)); // Orange
+                if (File.Exists(_targetFile.Path))
+                    sourceCode = await File.ReadAllTextAsync(_targetFile.Path);
                 else
-                    bdrRisk.Background = new SolidColorBrush(Color.FromRgb(52, 199, 89)); // Green
-
-                if (_targetFile.ArchitecturalPatterns.Contains("👤 Knowledge Silo"))
-                    bdrBusFactor.Visibility = Visibility.Visible;
-
-                return;
+                    sourceCode = "// Source file not found on disk.";
             }
+            catch { sourceCode = "// Error reading source file."; }
 
-            // ... (Keep the old fallback logic below just in case) ...
-
-            // 2. Fallback: Call the Mock/Local Brain (Legacy path)
+            // 2. Prepare Context WITH CODE
             var context = new FragilityContext
             {
                 ComponentName = _targetFile.FileName,
                 Complexity = _targetFile.Complexity,
                 DependencyCount = _targetFile.DependencyCount,
                 PrimaryOwner = _targetFile.PrimaryOwner,
-                Dependencies = _targetFile.InboundDependencies ?? new System.Collections.Generic.List<string>(),
+                Dependencies = _targetFile.InboundDependencies ?? new List<string>(),
+
+                // [NEW] Send the actual code!
+                SourceCode = sourceCode.Length > 15000 ? sourceCode.Substring(0, 15000) + "\n...(truncated)" : sourceCode
             };
 
+            // 3. LIVE CALL
             var result = await _intelligence.AnalyzeFragilityAsync(context);
 
+            _targetFile.AiAnalysis = result.Summary;
+            _targetFile.AiRemediation = result.RefactoringStep;
+
+            DisplayResults(result.Summary, result.RefactoringStep, result.IdentifiedFlaw);
+        }
+
+        private void DisplayResults(string summary, string remediation, string flaw = null)
+        {
             LoadingGrid.Visibility = Visibility.Collapsed;
             ResultsGrid.Visibility = Visibility.Visible;
 
-            txtSummary.Text = result.Summary;
-            txtFlaw.Text = string.IsNullOrEmpty(result.IdentifiedFlaw) ? "None Detected" : result.IdentifiedFlaw;
-            txtRecommendation.Text = result.RefactoringStep;
+            txtSummary.Text = summary;
+            txtRecommendation.Text = remediation;
 
-            // ... (Rest of styling logic) ...
+            if (!string.IsNullOrEmpty(flaw))
+                txtFlaw.Text = flaw;
+            else if (_targetFile.ArchitecturalPatterns != null && _targetFile.ArchitecturalPatterns.Count > 0)
+                txtFlaw.Text = string.Join(", ", _targetFile.ArchitecturalPatterns);
+            else
+                txtFlaw.Text = "No specific anti-pattern detected.";
+
+            txtRiskLevel.Text = _targetFile.RiskLevel?.ToUpper() ?? "UNKNOWN";
+
+            if (_targetFile.RiskLevel == "Critical")
+                bdrRisk.Background = new SolidColorBrush(Color.FromRgb(255, 59, 48));
+            else if (_targetFile.RiskLevel == "High")
+                bdrRisk.Background = new SolidColorBrush(Color.FromRgb(255, 149, 0));
+            else
+                bdrRisk.Background = new SolidColorBrush(Color.FromRgb(52, 199, 89));
+
+            if (_targetFile.ArchitecturalPatterns != null && _targetFile.ArchitecturalPatterns.Contains("👤 Knowledge Silo"))
+                bdrBusFactor.Visibility = Visibility.Visible;
         }
 
         private void Button_Click(object sender, RoutedEventArgs e)

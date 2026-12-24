@@ -12,6 +12,7 @@ namespace Continuity.Core.Intelligence
         public string PrimaryOwner { get; set; }
         public List<string> Dependencies { get; set; } = new();
         public List<string> UsedBy { get; set; } = new();
+        public string SourceCode { get; set; }
     }
 
     // The "Shape" of the answer we demand from the LLM

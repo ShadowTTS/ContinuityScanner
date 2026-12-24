@@ -2,7 +2,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Diagnostics; // Added for the Timer
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -20,7 +20,8 @@ namespace ContinuityScanner
     public partial class MainWindow : Window, INotifyPropertyChanged
     {
         // Data Collections
-        private readonly ILocalIntelligence _intelligenceLayer;
+        private ILocalIntelligence _intelligenceLayer; // Not readonly, so we can swap it
+
         public ObservableCollection<FileMetric> Metrics { get; set; } = new();
         public ObservableCollection<FileMetric> TopCriticalFiles { get; set; } = new();
         public ObservableCollection<FileMetric> TopROIFiles { get; set; } = new();
@@ -51,6 +52,7 @@ namespace ContinuityScanner
             InitializeComponent();
             DataContext = this;
 
+            // Default to Mock initially
             _intelligenceLayer = new MockIntelligenceService();
 
             _metricsView = CollectionViewSource.GetDefaultView(Metrics);
@@ -75,33 +77,33 @@ namespace ContinuityScanner
                 lblLastUpdated.Text = $"Rates: {CurrencyService.Instance.LastUpdated}";
 
             await CurrencyService.Instance.RefreshExchangeRatesAsync();
-
-            if (lblLastUpdated != null)
-                lblLastUpdated.Text = $"Rates: {CurrencyService.Instance.LastUpdated}";
             UpdateCurrencyDisplay();
 
+            // --- AI CONNECTION LOGIC ---
             lblAiStatus.Text = "Connecting to Neural Engine...";
             iconAiStatus.Foreground = System.Windows.Media.Brushes.Yellow;
 
-            bool isAiReady = await _intelligenceLayer.IsAvailableAsync();
+            // 1. Create a real service instance to test connection
+            var realAi = new OllamaService();
+            bool isAiReady = await realAi.IsAvailableAsync();
 
             if (isAiReady)
             {
-                // SUCCESS STATE
-                lblAiStatus.Text = "NEURAL ENGINE (MOCK MODE)";
-                lblAiStatus.Foreground = new SolidColorBrush(Color.FromRgb(52, 199, 89)); // Stable Emerald
-                iconAiStatus.Foreground = new SolidColorBrush(Color.FromRgb(52, 199, 89));
+                // [FIX] SWAP TO REAL AI
+                _intelligenceLayer = realAi;
 
-                // Optional: Add a tooltip to show exactly where it's connected
-                lblAiStatus.ToolTip = "Connected to Local Ollama Instance (Port 11434)";
+                // [FIX] CORRECT LABEL TEXT (Was mistakenly saying Mock Mode on success)
+                lblAiStatus.Text = "NEURAL ENGINE ONLINE (OLLAMA)";
+                lblAiStatus.Foreground = new SolidColorBrush(Color.FromRgb(52, 199, 89)); // Green
+                iconAiStatus.Foreground = new SolidColorBrush(Color.FromRgb(52, 199, 89));
+                lblAiStatus.ToolTip = "Connected to Local LLM (Port 11434)";
             }
             else
             {
-                // FAILURE STATE
-                lblAiStatus.Text = "NEURAL ENGINE OFFLINE";
-                lblAiStatus.Foreground = new SolidColorBrush(Color.FromRgb(100, 100, 100)); // Dim Gray
-                iconAiStatus.Foreground = new SolidColorBrush(Color.FromRgb(255, 59, 48)); // Critical Red
-
+                // FALLBACK TO MOCK
+                lblAiStatus.Text = "NEURAL ENGINE OFFLINE (MOCK)";
+                lblAiStatus.Foreground = new SolidColorBrush(Color.FromRgb(100, 100, 100)); // Gray
+                iconAiStatus.Foreground = new SolidColorBrush(Color.FromRgb(255, 59, 48)); // Red
                 lblAiStatus.ToolTip = "Ensure Ollama is running: 'ollama serve'";
             }
         }
@@ -112,104 +114,85 @@ namespace ContinuityScanner
 
         private async void btnScan_Click(object sender, RoutedEventArgs e)
         {
-            var openFileDialog = new OpenFileDialog
+            var dialog = new OpenFolderDialog
             {
-                Filter = "C# Solutions (*.sln;*.slnx)|*.sln;*.slnx;*.csproj|All files (*.*)|*.*",
-                Title = "Select a C# Solution to Analyze"
+                Title = "Select Project Root Folder (Any Language)",
+                Multiselect = false
             };
 
-            if (openFileDialog.ShowDialog() == true)
+            if (dialog.ShowDialog() == true)
             {
-                string solutionPath = openFileDialog.FileName;
-                string solutionDirectory = System.IO.Path.GetDirectoryName(solutionPath)!;
+                string targetFolder = dialog.FolderName;
 
                 try
                 {
-                    btnScan.Content = "ANALYZING...";
+                    btnScan.Content = "SCANNING...";
                     btnScan.IsEnabled = false;
 
-                    // START TIMER
                     var stopwatch = Stopwatch.StartNew();
 
                     // --- 1. THE BRAIN (Background Thread) ---
                     var results = await Task.Run(async () => {
-                        // A. Deep Scan (Perception)
-                        var analyzer = new RoslynAnalyzer();
-                        ScanResultData scanData = await analyzer.AnalyzeSolutionAsync(solutionPath);
+                        var analyzer = new PolyglotAnalyzer();
+                        ScanResultData scanData = await analyzer.AnalyzeDirectoryAsync(targetFolder);
 
-                        // B. Git Mining (Context)
                         var gitService = new GitService();
-                        gitService.EnrichWithGit(scanData.Metrics, solutionDirectory);
+                        gitService.EnrichWithGit(scanData.Metrics, targetFolder);
 
-                        // C. Pattern Recognition (Abstraction - Level 2)
                         PatternEngine.AnalyzePatterns(scanData.Metrics);
-
-                        // D. Causal Reasoning (Logic - Level 3)
                         CausalEngine.GenerateCausalInsights(scanData.Metrics);
 
                         return scanData;
                     });
 
-                    // STOP TIMER
                     stopwatch.Stop();
 
                     // --- 2. THE MEMORY (Main Thread) ---
-                    // Initialize History Service
-                    var historyService = new HistoryService(solutionDirectory);
+                    var historyService = new HistoryService(targetFolder);
                     var previousScan = await historyService.GetLastSnapshotAsync();
 
-                    // Calculate Drift
                     string driftReport = "First scan detected. Baseline established.";
                     if (previousScan != null)
                     {
                         var currentDebt = results.Metrics.Sum(m => m.EstimatedDebtCost);
                         var prevDebt = previousScan.Metrics.Sum(m => m.EstimatedDebtCost);
                         var debtDelta = currentDebt - prevDebt;
-
-                        var currentComp = results.Metrics.Sum(m => m.Complexity);
-                        var prevComp = previousScan.Metrics.Sum(m => m.Complexity);
-                        var compDelta = currentComp - prevComp;
-
-                        driftReport = $"Temporal Drift Report:\n" +
-                                      $"Financial: {(debtDelta >= 0 ? "+" : "")}{debtDelta:C}\n" +
-                                      $"Complexity: {(compDelta >= 0 ? "+" : "")}{compDelta} points";
+                        driftReport = $"Drift: {(debtDelta >= 0 ? "+" : "")}{debtDelta:C}";
                     }
 
-                    // Save New Memory
                     await historyService.SaveSnapshotAsync(results);
 
                     // --- 3. UI UPDATE ---
                     Metrics.Clear();
                     foreach (var item in results.Metrics)
                     {
-                        item.   CalculateDebtCost(50m);
+                        item.CalculateDebtCost(50m);
                         Metrics.Add(item);
                     }
 
-                    // Update Schema (Truth Contract)
                     try
                     {
-                        var schema = Continuity.Schema.SchemaAdapter.Convert(results, solutionDirectory);
-                        System.IO.File.WriteAllText(System.IO.Path.Combine(solutionDirectory, "continuity_scan.json"), schema.ToJson());
+                        var schema = Continuity.Schema.SchemaAdapter.Convert(results, targetFolder);
+                        System.IO.File.WriteAllText(System.IO.Path.Combine(targetFolder, "continuity_scan.json"), schema.ToJson());
                     }
-                    catch { /* Ignore JSON errors */ }
+                    catch { }
 
                     UpdateDashboardMetrics();
 
                     string timeText = stopwatch.Elapsed.TotalSeconds < 1
                         ? $"{stopwatch.Elapsed.TotalMilliseconds:F0} ms"
-                        : $"{stopwatch.Elapsed.TotalSeconds:F2} seconds";
+                        : $"{stopwatch.Elapsed.TotalSeconds:F2} s";
 
-                    MessageBox.Show($"Analysis Complete!\n\nProcessed {results.Metrics.Count} files in {timeText}.\n\n{driftReport}",
+                    MessageBox.Show($"Universal Scan Complete!\n\nAnalyzed {results.Metrics.Count} files.\nTime: {timeText}\n\n{driftReport}",
                                     "Audit Success", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show($"Error during scan: {ex.Message}", "Critical Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show($"Error: {ex.Message}", "Critical Error", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 finally
                 {
-                    btnScan.Content = "SCAN SOLUTION";
+                    btnScan.Content = "SCAN PROJECT FOLDER";
                     btnScan.IsEnabled = true;
                 }
             }
@@ -218,54 +201,41 @@ namespace ContinuityScanner
         private async void btnRefreshRates_Click(object sender, RoutedEventArgs e)
         {
             if (lblLastUpdated != null) lblLastUpdated.Text = "Updating...";
-
             try
             {
                 await CurrencyService.Instance.RefreshExchangeRatesAsync();
-
-                if (lblLastUpdated != null)
-                    lblLastUpdated.Text = $"Rates: {CurrencyService.Instance.LastUpdated}";
-
+                if (lblLastUpdated != null) lblLastUpdated.Text = $"Rates: {CurrencyService.Instance.LastUpdated}";
                 UpdateCurrencyDisplay();
-                MessageBox.Show("Exchange rates updated successfully!", "Sync Complete", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show("Rates updated!", "Sync Complete", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Failed to update rates: {ex.Message}", "Sync Error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show($"Failed: {ex.Message}", "Sync Error", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
         private async void btnExport_Click(object sender, RoutedEventArgs e)
         {
-            // 1. Identify the Top Risks (The ones that matter for the report)
             var criticalFiles = Metrics.OrderByDescending(m => m.RiskScore).Take(5).ToList();
-
-            // 2. Ask the user if they want to enrich the report with AI
             var aiChoice = MessageBox.Show(
-                $"Would you like the Neural Engine to perform a deep forensic audit on the top {criticalFiles.Count} critical files before exporting?\n\n(This adds 'Why' and 'How' to the PDF).",
-                "Enrich Report with Intelligence?",
-                MessageBoxButton.YesNoCancel,
-                MessageBoxImage.Question);
+                $"Enrich report with Neural Analysis for top {criticalFiles.Count} files?",
+                "AI Audit", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
 
             if (aiChoice == MessageBoxResult.Cancel) return;
 
             if (aiChoice == MessageBoxResult.Yes)
             {
-                // Check if AI is online
-                if (lblAiStatus.Text.Contains("OFFLINE"))
+                if (_intelligenceLayer is MockIntelligenceService)
                 {
-                    MessageBox.Show("Neural Engine is offline. Cannot perform audit.", "Abort");
-                    return;
+                    MessageBox.Show("Neural Engine is MOCK mode. Results will be simulated.", "Warning");
                 }
 
-                // 3. Batch Process the Critical Files
                 btnExport.Content = "AUDITING...";
                 btnExport.IsEnabled = false;
 
                 foreach (var file in criticalFiles)
                 {
-                    // Build the context
-                    var context = new Continuity.Core.Intelligence.FragilityContext
+                    var context = new FragilityContext
                     {
                         ComponentName = file.FileName,
                         Complexity = file.Complexity,
@@ -274,23 +244,17 @@ namespace ContinuityScanner
                         Dependencies = file.InboundDependencies ?? new System.Collections.Generic.List<string>()
                     };
 
-                    // Ask the brain
                     var analysis = await _intelligenceLayer.AnalyzeFragilityAsync(context);
-
-                    // Store the result in the Metric object
                     file.AiAnalysis = analysis.Summary;
                     file.AiRemediation = analysis.RefactoringStep;
                 }
-
                 btnExport.Content = "EXPORT PDF";
                 btnExport.IsEnabled = true;
             }
 
-            // 4. Generate the PDF
             var saveFileDialog = new SaveFileDialog
             {
                 Filter = "PDF Audit Report (*.pdf)|*.pdf",
-                Title = "Export Executive Audit",
                 FileName = $"Continuity_Audit_{SelectedCurrency}_{DateTime.Now:yyyyMMdd}.pdf"
             };
 
@@ -298,48 +262,31 @@ namespace ContinuityScanner
             {
                 try
                 {
-                    var generator = new ReportGenerator(Metrics.ToList(), SelectedCurrency);
-                    generator.GenerateReport(saveFileDialog.FileName);
-
-                    var p = new System.Diagnostics.Process();
-                    p.StartInfo = new System.Diagnostics.ProcessStartInfo(saveFileDialog.FileName) { UseShellExecute = true };
+                    new ReportGenerator(Metrics.ToList(), SelectedCurrency).GenerateReport(saveFileDialog.FileName);
+                    var p = new Process { StartInfo = new ProcessStartInfo(saveFileDialog.FileName) { UseShellExecute = true } };
                     p.Start();
                 }
-                catch (Exception ex)
-                {
-                    MessageBox.Show($"Export failed: {ex.Message}");
-                }
+                catch (Exception ex) { MessageBox.Show($"Export failed: {ex.Message}"); }
             }
         }
 
         private void btnGraphExport_Click(object sender, RoutedEventArgs e)
         {
-            if (Metrics.Count == 0)
-            {
-                MessageBox.Show("Please scan a solution first.", "Empty Universe");
-                return;
-            }
-
-            // Launch the God Mode Window
-            var graphWindow = new GraphWindow(Metrics);
-            graphWindow.Show();
+            if (Metrics.Count == 0) { MessageBox.Show("Scan first.", "Empty"); return; }
+            new GraphWindow(Metrics).Show();
         }
 
         private void btnExplain_Click(object sender, RoutedEventArgs e)
         {
-            // 1. First, we define 'selectedFile' by checking the grid.
             if (dataGrid.SelectedItem is FileMetric selectedFile)
             {
-                // 2. NOW we are inside the safe zone where 'selectedFile' exists.
-
-                // 3. We define 'result' immediately so we can check it right after.
+                // [FIX] Updated Button Text to match intended behavior
                 var result = MessageBox.Show(
-                    "Yes = View Forensic Cheat Sheet (Internal)\nNo = Generate AI Prompt (Clipboard)",
+                    "Yes = View Forensic Cheat Sheet (Internal)\nNo = Open Neural Analysis (AI)",
                     "Choose Explanation Mode",
                     MessageBoxButton.YesNoCancel,
                     MessageBoxImage.Question);
 
-                // 4. Check the 'result' variable we just created
                 if (result == MessageBoxResult.Yes)
                 {
                     // === OPTION A: CHEAT SHEET ===
@@ -376,28 +323,25 @@ namespace ContinuityScanner
                 }
                 else if (result == MessageBoxResult.No)
                 {
-                    // === OPTION B: NEW INTEGRATED AI WINDOW ===
-
-                    // Check if AI is online first
-                    if (lblAiStatus.Text.Contains("OFFLINE"))
+                    // === OPTION B: AI WINDOW ===
+                    if (_intelligenceLayer is MockIntelligenceService)
                     {
-                        MessageBox.Show("Neural Engine is offline.\nPlease run 'ollama serve' and restart the application.", "AI Unavailable", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return;
+                        MessageBox.Show("Using Simulated Intelligence (Ollama Offline)", "Mock Mode", MessageBoxButton.OK, MessageBoxImage.Information);
                     }
 
                     var reportWindow = new IntelligenceReportWindow(selectedFile, _intelligenceLayer);
-                    reportWindow.Owner = this; // Centers it over the main window
+                    reportWindow.Owner = this;
                     reportWindow.ShowDialog();
                 }
             }
             else
             {
-                MessageBox.Show("Please select a file from the list first.", "No Selection");
+                MessageBox.Show("Select a file first.", "No Selection");
             }
         }
 
         // =========================================================
-        // SECTION: HELPERS
+        // SECTION: HELPERS (RESTORED)
         // =========================================================
 
         private System.Windows.Documents.FlowDocument CreateForensicDocument(string markdown)
@@ -519,10 +463,7 @@ namespace ContinuityScanner
             }
         }
 
-        private void txtSearch_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            _metricsView.Refresh();
-        }
+        private void txtSearch_TextChanged(object sender, TextChangedEventArgs e) { _metricsView.Refresh(); }
 
         private bool FilterMetrics(object item)
         {
@@ -540,12 +481,8 @@ namespace ContinuityScanner
         {
             if (lstCriticalDebt.SelectedItem is FileMetric selectedFile)
             {
-                var dataGridItem = Metrics.FirstOrDefault(m => m.Path == selectedFile.Path);
-                if (dataGridItem != null)
-                {
-                    dataGrid.SelectedItem = dataGridItem;
-                    dataGrid.ScrollIntoView(dataGridItem);
-                }
+                var item = Metrics.FirstOrDefault(m => m.Path == selectedFile.Path);
+                if (item != null) { dataGrid.SelectedItem = item; dataGrid.ScrollIntoView(item); }
             }
         }
 
@@ -562,31 +499,22 @@ namespace ContinuityScanner
         private void UpdateDashboardMetrics()
         {
             if (!this.IsLoaded || txtTotalFiles == null) return;
-            int totalCount = Metrics.Count;
-            txtTotalFiles.Text = totalCount.ToString();
-            double avgComplexity = totalCount > 0 ? Metrics.Average(m => m.Complexity) : 0.0;
-            txtAvgComplexity.Text = avgComplexity.ToString("N1");
-            int criticalCount = Metrics.Count(m => m.RiskLevel == "Critical");
-            txtCriticalRisks.Text = criticalCount.ToString();
-            double avgFragility = totalCount > 0 ? Metrics.Average(m => m.DependencyCount) : 0.0;
-            txtSystemFragility.Text = avgFragility.ToString("N1");
+            txtTotalFiles.Text = Metrics.Count.ToString();
+            txtAvgComplexity.Text = (Metrics.Count > 0 ? Metrics.Average(m => m.Complexity) : 0).ToString("N1");
+            txtCriticalRisks.Text = Metrics.Count(m => m.RiskLevel == "Critical").ToString();
+            txtSystemFragility.Text = (Metrics.Count > 0 ? Metrics.Average(m => m.DependencyCount) : 0).ToString("N1");
         }
 
         private void UpdateTopCriticalFiles()
         {
             TopCriticalFiles.Clear();
-            var topRisks = Metrics.OrderByDescending(m => m.RiskScore).Take(10).ToList();
-            foreach (var f in topRisks) TopCriticalFiles.Add(f);
+            foreach (var f in Metrics.OrderByDescending(m => m.RiskScore).Take(10)) TopCriticalFiles.Add(f);
         }
 
         private void UpdateTopROIFiles()
         {
             TopROIFiles.Clear();
-            var topWins = Metrics.Where(m => m.MethodCount > 0)
-                                 .OrderByDescending(m => m.RefactoringROI)
-                                 .Take(5)
-                                 .ToList();
-            foreach (var f in topWins) TopROIFiles.Add(f);
+            foreach (var f in Metrics.Where(m => m.MethodCount > 0).OrderByDescending(m => m.RefactoringROI).Take(5)) TopROIFiles.Add(f);
         }
 
         private void UpdateCurrencyDisplay()
@@ -594,22 +522,15 @@ namespace ContinuityScanner
             if (!this.IsLoaded) return;
             foreach (var metric in Metrics)
             {
-                metric.EstimatedDebtCost = CurrencyService.Instance.ConvertFromUSD(
-                    (decimal)metric.BaseRiskScore * 50m,
-                    SelectedCurrency
-                );
+                metric.EstimatedDebtCost = CurrencyService.Instance.ConvertFromUSD((decimal)metric.BaseRiskScore * 50m, SelectedCurrency);
             }
             UpdateTopCriticalFiles();
             _metricsView.Refresh();
         }
+
         private void Window_MouseDown(object sender, MouseButtonEventArgs e)
         {
-            // Only unselect if the mouse is NOT over the DataGrid.
-            // This prevents unselecting when you actually click a row or scrollbar.
-            if (!dataGrid.IsMouseOver)
-            {
-                dataGrid.UnselectAll();
-            }
+            if (!dataGrid.IsMouseOver) dataGrid.UnselectAll();
         }
     }
 }

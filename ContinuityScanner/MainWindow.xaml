@@ -178,7 +178,7 @@
 
                 <Button x:Name="btnVisualize" Content="GALAXY VIEW" Style="{StaticResource SecondaryButtonStyle}" Width="120" Margin="0,0,10,0" Click="btnGraphExport_Click"/>
                 <Button x:Name="btnExport" Content="EXPORT PDF" Style="{StaticResource SecondaryButtonStyle}" Width="120" Margin="0,0,10,0" Click="btnExport_Click"/>
-                <Button x:Name="btnScan" Content="SCAN SOLUTION" Style="{StaticResource ScanButtonStyle}" Width="150" Click="btnScan_Click"/>
+                <Button x:Name="btnScan" Content="SCAN PROJECT FOLDER" Style="{StaticResource ScanButtonStyle}" Width="160" Click="btnScan_Click"/>
 
             </StackPanel>
         </Grid>
